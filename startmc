@@ -170,7 +170,7 @@ echo "Using DSP_HDL_DEVEL_PATH = ${HDL_DSP_DEVEL_PATH}"
 echo "Using python: `which python`"
 
 # Finish environment setup
-export SYSGEN_SCRIPT="$MLIB_DEVEL_PATH/startsg"
+export SYSGEN_SCRIPT="$MLIB_DEVEL_PATH/startmc"
 export XPS_BASE_PATH="$MLIB_DEVEL_PATH/xps_base"
 export MATLAB="$MATLAB_PATH"
 export CASPER_BASE_PATH="$MLIB_DEVEL_PATH"
