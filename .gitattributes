@@ -1,1 +1,5 @@
 *.xpr.zip filter=lfs diff=lfs merge=lfs -text
+*ramfifo filter=lfs diff=lfs merge=lfs -text
+*builtin filter=lfs diff=lfs merge=lfs -text
+.slx filter=lfs diff=lfs merge=lfs -text
+*simulation filter=lfs diff=lfs merge=lfs -text
