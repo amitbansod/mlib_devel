@@ -33,9 +33,11 @@ a_noise = 10^((20*log10(a_sig_1/sqrt(2)) - snr)/10);
 in_noise = sqrt(a_noise)*randn(1,N);
 
 a = zeros(1,N);
-a(45) = 1/32;
+a = reshape(a,N/NFFT,NFFT);
+a(:,45) = 0.8;
+a = reshape(a',N,1)';
 % complex data
-in_complex =  a_sig_1*exp(1i*2*pi*f_sig_1*t) + a_sig_1*exp(1i*2*pi*f_sig_2*t) + in_noise; %  
+in_complex =  a_sig_1*exp(1i*2*pi*f_sig_1*t) + 0.2*a_sig_1*exp(1i*2*pi*f_sig_2*t) + in_noise; %  
 
 real_sig = real(in_complex);
 imag_sig = zeros(1,N);
@@ -44,7 +46,7 @@ in_complex = complex(real_sig);
 
 % valid signal
 valid_len = N; %4092+NFFT/SSR;
-valid_sig = [ones(1,valid_len)]; %  ones(1,valid_len)];
+valid_sig = [ones(1,N)]; %[ones(1,64),zeros(1,3),ones(1,N-67)]; %  ones(1,valid_len)];
 
 in_valid  = [linspace(0,length(valid_sig)-1,length(valid_sig)).' valid_sig.'];
 
@@ -56,7 +58,7 @@ x_soft       = in_complex(1:N);
 x_soft_pfb   = zeros(1,NFFT);
 x_soft_fft   = zeros(1,NFFT);
 % PFB Settings
-pfb_coefs = pfb_coeff_gen_calc(log2(NFFT), 8, 'hamming', 5, 31, 0.95, -1, false);
+pfb_coefs = pfb_coeff_gen_calc(log2(NFFT), 8, 'hamming', 5, 31, 0.91, -1, false);
 for i = 1:NFFT:NFFT*8
     %x_soft_pfb =  x_soft_pfb + x_soft(i:(i+NFFT-1)).*pfb_coefs(i:(i+NFFT-1));
     x_soft_fft =  x_soft_fft + abs(fft(x_soft(i:(i+NFFT-1))));
@@ -85,7 +87,7 @@ xlabel('Frequency (MHz)')
 % real_arr = [sim_time reshape(real_sig,SSR,len_arr).'];
 
 % run the simulation
-sim('PFB_64ch_ssrtest.slx', 512)
+sim('PFB_64ch_ssrtest.slx', 2048+512)
 
 % simulation data
 outrealarr = simoutreal;
@@ -96,6 +98,7 @@ datavalid  = fft_out_valid.data;
 inputvalid = in_valid1.data;
 inputdata  = siminreal;
 pfbvalid = pfb_valid.data;
+fftvalid = fft_valid.data;
 pfbdata  = pfb_real;
 
 % check for overflow
@@ -164,7 +167,9 @@ xlabel('Frequency (MHz)')
 
 
 % report latency
-% 64 x 32 SSR FFT Latency: 87 clocks
+% 64 x 32 SSR FFT Latency: 87 clockslatency = find(datavalid~=0, 1, 'first');
+latency = find(sync~=0, 1, 'first');
+fprintf('%d x %d SSR FFT Sync Latency: %d clocks \n', NFFT, SSR, latency);
 latency = find(datavalid~=0, 1, 'first');
 fprintf('%d x %d SSR FFT Latency: %d clocks \n', NFFT, SSR, latency);
 end_valid_real = (N/SSR)+latency-1;
@@ -267,7 +272,7 @@ ylabel('Magnitude (log)')
 xlabel('Frequency (MHz)')
 
 
-figure(7)
+figure(8)
 title('Output Spectrum Software FFT vs PFB+FFT')
 plot(freq_ax/1e6,in_spect_log,'r');
 hold on;
