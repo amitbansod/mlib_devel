@@ -85,7 +85,8 @@ function pfb_fir_generic_init(blk, varargin)
 
   delete_lines(blk);
   
-  
+  coeffs_bits = (2^n_inputs)*TotalTaps*CoeffBitWidth; 
+
   % sanity check for old block that has not been updated for floating point
   if (strcmp(floating_point, 'on'))  
     floating_point = 1;
@@ -254,22 +255,46 @@ function pfb_fir_generic_init(blk, varargin)
 
   % replicate coefficients and pack them next to each other
   % also reverse the order of coefficients ...
-  n_coeffs = TotalTaps*2^n_inputs;
-  output_order = reshape([0:n_coeffs-1], 2^n_inputs, TotalTaps);
-  output_order = output_order(:, TotalTaps:-1:1);
+  if coeffs_bits > 4096,
+      n_coeffs = (TotalTaps/2)*2^n_inputs;
+      orderTaps = (TotalTaps/2);
+  else,
+      n_coeffs = TotalTaps*2^n_inputs;
+      orderTaps = TotalTaps;
+  end
+  output_order = reshape([0:n_coeffs-1], 2^n_inputs, orderTaps);
+  output_order = output_order(:, orderTaps:-1:1);
   output_order = reshape(repmat(reshape(output_order, 1, n_coeffs), n_streams, 1), 1, n_coeffs*n_streams);
   if strcmp(complex, 'on'), output_order = reshape([output_order; output_order], 1, length(output_order)*2);
   end
 
-  reuse_block(blk, 'coeff_munge', 'casper_library_flow_control/munge', ...
+  if coeffs_bits > 4096,
+  	reuse_block(blk, 'coeff_munge', 'casper_library_flow_control/munge', ...
           'divisions', num2str(n_coeffs), ...
           'div_size', mat2str(repmat(CoeffBitWidth, 1, n_coeffs)), ...
           'order', mat2str(output_order), ...
           'arith_type_out', 'Unsigned', ...
           'bin_pt_out', '0', ...
           'Position', [500 199 550 231]);
-  add_line(blk, 'pfb_fir_coeff_gen/3', 'coeff_munge/1');
-
+        add_line(blk, 'pfb_fir_coeff_gen/3', 'coeff_munge/1');
+  	reuse_block(blk, 'coeff_munge1', 'casper_library_flow_control/munge', ...
+          'divisions', num2str(n_coeffs), ...
+          'div_size', mat2str(repmat(CoeffBitWidth, 1, n_coeffs)), ...
+          'order', mat2str(output_order), ...
+          'arith_type_out', 'Unsigned', ...
+          'bin_pt_out', '0', ...
+          'Position', [500 249 550 271]);
+        add_line(blk, 'pfb_fir_coeff_gen/5', 'coeff_munge1/1');
+  else,
+  	reuse_block(blk, 'coeff_munge', 'casper_library_flow_control/munge', ...
+          'divisions', num2str(n_coeffs), ...
+          'div_size', mat2str(repmat(CoeffBitWidth, 1, n_coeffs)), ...
+          'order', mat2str(output_order), ...
+          'arith_type_out', 'Unsigned', ...
+          'bin_pt_out', '0', ...
+          'Position', [500 199 550 231]);
+        add_line(blk, 'pfb_fir_coeff_gen/3', 'coeff_munge/1');
+  end
   
   if (floating_point == 1)
       BitWidthIn = exp_width + frac_width;
@@ -299,8 +324,13 @@ function pfb_fir_generic_init(blk, varargin)
           'Position', [675 32 765 198]);
       
   add_line(blk, 'pfb_fir_coeff_gen/2', 'pfb_fir_taps/2');
-  add_line(blk, 'coeff_munge/1', 'pfb_fir_taps/3');
 
+  if coeffs_bits > 4096,
+    add_line(blk, 'coeff_munge/1', 'pfb_fir_taps/5');
+    add_line(blk, 'coeff_munge1/1', 'pfb_fir_taps/3');
+  else
+    add_line(blk, 'coeff_munge/1', 'pfb_fir_taps/3');
+  end
   n_outputs_total = n_inputs_total;
   if strcmp(complex, 'on'), 
     n_outputs_total = n_outputs_total*2;

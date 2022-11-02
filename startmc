@@ -199,6 +199,7 @@ then
   cd "${MLIB_DEVEL_PATH}"
 
   # Start sysgen in OPENGL graphics mode to prevent java errors
+  source "${MODEL_COMPOSER_PATH}/settings64.sh" > /dev/null
   "${MODEL_COMPOSER_PATH}/bin/model_composer"
 
 fi

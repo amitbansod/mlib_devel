@@ -81,6 +81,26 @@ then
   $on_error 1
 fi
 
+#if ! [ -n "${XILINX_XRT_PATH}" ]
+#then
+#  echo "ERROR: XILINX_XRT_PATH is not defined in the current environment."
+#  $on_error 1
+#elif ! [ -d "${XILINX_XRT_PATH}" -a -r "${XILINX_XRT_PATH}" ]
+#then
+#  echo "ERROR: XILINX_XRT_PATH '${XILINX_XRT_PATH}' is not a readable directory."
+#  $on_error 1
+#fi
+
+#if ! [ -n "${XILINX_VITIS_PATH}" ]
+#then
+#  echo "ERROR: XILINX_PATH is not defined in the current environment."
+#  $on_error 1
+#elif ! [ -d "${XILINX_VITIS_PATH}" -a -r "${XILINX_VITIS_PATH}" ]
+#then
+#  echo "ERROR: XILINX_PATH '${XILINX_VITIS_PATH}' is not a readable directory."
+#  $on_error 1
+#fi
+
 if ! [ -n "${XILINX_PATH}" ]
 then
   echo "ERROR: XILINX_PATH is not defined in the current environment."
@@ -160,7 +180,9 @@ export HDL_DSP_DEVEL_PATH
 
 # Show environment essentials
 echo "Using MATLAB_PATH=${MATLAB_PATH}"
-echo "Using XILINX_PATH=${XILINX_PATH}"
+echo "Using XILINX_XRT_PATH=${XILINX_XRT_PATH}"
+#echo "Using XILINX_VITIS_PATH=${XILINX_VITIS_PATH}"
+#echo "Using XILINX_PATH=${XILINX_PATH}"
 echo "Using PLATFORM=${PLATFORM}"
 echo "Using MLIB_DEVEL_PATH=${MLIB_DEVEL_PATH}"
 echo "Using JASPER_BACKEND=${JASPER_BACKEND}"
@@ -175,6 +197,22 @@ export XPS_BASE_PATH="$MLIB_DEVEL_PATH/xps_base"
 export MATLAB="$MATLAB_PATH"
 export CASPER_BASE_PATH="$MLIB_DEVEL_PATH"
 export HDL_ROOT="$CASPER_BASE_PATH/jasper_library/hdl_sources"
+
+#if [ -f "${XILINX_XRT_PATH}/setup.sh" ]
+#then
+#  source "${XILINX_XRT_PATH}/setup.sh"  > /dev/null
+#else
+#  echo "ERROR: Xilink settings script '${XILINX_XRT_PATH}/setup.sh' not found."
+#  $on_error 1
+#fi
+
+#if [ -f "${XILINX_VITIS_PATH}/settings64.sh" ]
+#then
+#  source "${XILINX_VITIS_PATH}/settings64.sh" > /dev/null
+#else
+#  echo "ERROR: Xilink settings script '${XILINX_VITIS_PATH}/settings64.sh' not found."
+#  $on_error 1
+#fi
 
 if [ -f "${XILINX_PATH}/settings64.sh" ]
 then

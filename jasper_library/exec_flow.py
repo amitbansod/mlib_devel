@@ -135,7 +135,7 @@ if __name__ == '__main__':
 
     logger.info('Starting compile')
 
-    if opts.be == 'vivado':
+    if opts.be == 'vivado' or opts.be == 'vitis':
         os.environ['SYSGEN_SCRIPT'] = os.environ['MLIB_DEVEL_PATH'] + '/startsg'
 
         if opts.synth_strat is not None:
@@ -212,7 +212,23 @@ if __name__ == '__main__':
             platform = tf.plat
         except AttributeError:
             platform = None
+        
+        # if vitis is selected to compile
+        if opts.be == 'vitis':
+            platform.backend_target = 'vitis'
+            # Project Mode assignment (True = Project Mode,
+            # False = Non-Project Mode)
+            platform.project_mode = opts.nonprojectmode
+            backend = toolflow.VitisBackend(plat=platform,
+                                            compile_dir=tf.compile_dir,
+                                            periph_objs=tf.periph_objs)
+            #backend.import_from_castro(backend.compile_dir + '/castro.yml')
+            backend.initialize()
 
+            # launch vivado via the generated .tcl file
+            backend.compile(cores=opts.jobs, plat=platform,
+                            synth_strat=opts.synth_strat, impl_strat=opts.impl_strat, threads=opts.threads)
+ 
         # if vivado is selected to compile
         if opts.be == 'vivado':
             platform.backend_target = 'vivado'

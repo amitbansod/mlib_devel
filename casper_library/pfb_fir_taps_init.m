@@ -82,7 +82,9 @@ function pfb_fir_taps_init(blk, varargin)
 
   delete_lines(blk);
   
-  
+  % Coeffs Splits
+  inputs_required = 2^n_inputs*(n_taps/2); 
+
   % sanity check for old block that has not been updated for floating point
   if (strcmp(floating_point, 'on'))  
     floating_point = 1;
@@ -155,22 +157,35 @@ function pfb_fir_taps_init(blk, varargin)
   
   % din
   
-  reuse_block(blk, 'din', 'built-in/Inport', 'Port', '2', 'Position', [70 448 100 462]);
+  reuse_block(blk, 'din', 'built-in/Inport', 'Port', '2', 'Position', [70 748 100 762]);
   
   reuse_block(blk, 'ddin', 'xbsIndex_r4/Delay', 'reg_retiming', 'off', ...
-    'latency', num2str(fan_latency+bram_latency), 'Position', [415 445 450 465]);
+    'latency', num2str(fan_latency+bram_latency), 'Position', [415 685 450 715]);
   add_line(blk, 'din/1', 'ddin/1');
   
   % coeffs
-
-  reuse_block(blk, 'coeffs', 'built-in/Inport', 'Port', '3', 'Position', [70 503 100 517]);
-
-  reuse_block(blk, 'dcoeffs', 'xbsIndex_r4/Delay', 'reg_retiming', 'on', ...
-    'latency', num2str(bram_latency+fan_latency), 'Position', [415 500 450 520]);
-  add_line(blk, 'coeffs/1', 'dcoeffs/1');
+  coeff_bits = inputs_required*n_bits_coeff*2;
+  if coeff_bits > 4096,
+    reuse_block(blk, 'coeffs', 'built-in/Inport', 'Port', '3', 'Position', [70 763 100 777]);
+    reuse_block(blk, 'coeffs1', 'built-in/Inport', 'Port', '5', 'Position', [70 783 100 797]);
+  
+    reuse_block(blk, 'dcoeffs', 'xbsIndex_r4/Delay', 'reg_retiming', 'on', ...
+      'latency', num2str(bram_latency+fan_latency), 'Position', [415 720 450 740]);
+    add_line(blk, 'coeffs/1', 'dcoeffs/1');
+  
+    reuse_block(blk, 'dcoeffs1', 'xbsIndex_r4/Delay', 'reg_retiming', 'on', ...
+      'latency', num2str(bram_latency+fan_latency), 'Position', [415 740 450 760]);
+    add_line(blk, 'coeffs1/1', 'dcoeffs1/1');
+  else,
+    reuse_block(blk, 'coeffs', 'built-in/Inport', 'Port', '3', 'Position', [70 503 100 517]);
+  
+    reuse_block(blk, 'dcoeffs', 'xbsIndex_r4/Delay', 'reg_retiming', 'on', ...
+      'latency', num2str(bram_latency+fan_latency), 'Position', [415 500 450 520]);
+    add_line(blk, 'coeffs/1', 'dcoeffs/1');
+  end
   
   % en
-
+	
   if strcmp(async, 'on'),
     reuse_block(blk, 'en', 'built-in/Inport', 'Port', '4', 'Position', [70 98 100 112]);
 
@@ -218,15 +233,9 @@ function pfb_fir_taps_init(blk, varargin)
   end
 
   % tap data delays
-
-  reuse_block(blk, 'youngest', 'xbsIndex_r4/Slice', ...
-          'nbits', ['(', num2str(mult_factor), '*n_bits_data)*(n_taps-2)*(2^n_inputs)*n_streams'], ...
-          'mode', 'Upper Bit Location + Width', 'bit1', '0', 'base1', 'MSB of Input', ...
-          'Position', [160 341 190 359]);
   
   reuse_block(blk, 'bram_din', 'xbsIndex_r4/Concat', 'num_inputs', '2', 'Position', [250 298 280 367]);
   add_line(blk, 'ddin/1', 'bram_din/1', 'autorouting', 'on');
-  add_line(blk, 'youngest/1', 'bram_din/2');
 
   reuse_block(blk, 'mult_din', 'xbsIndex_r4/Concat', 'num_inputs', '2', 'Position', [575 438 605 507]);
   add_line(blk, 'ddin/1', 'mult_din/1');
@@ -245,13 +254,126 @@ function pfb_fir_taps_init(blk, varargin)
  
   if strcmp(async, 'on'), add_line(blk, 'en/1', 'counter/2');
   end
-  
-  reuse_block(blk, 'never', 'xbsIndex_r4/Constant', ...
+  n_data_bits = inputs_required*n_bits_data*2;
+  % mat2str(reshape([reshape([0:128-1], 2^4, 8);reshape([128:256-1],2^4,8)],256,1)')
+  if n_data_bits > 4096, %split by 2 if tap_delays components bus width grows over 4096%
+    reuse_block(blk, 'never', 'xbsIndex_r4/Constant', ...
     'const', '0', 'arith_type', 'Boolean', ...
     'explicit_period', 'on', 'period', '1', ...
     'Position', [255 266 275 284]);
 
-  reuse_block(blk, 'tap_delays', 'casper_library_bus/bus_dual_port_ram', ...
+  reuse_block(blk, 'youngest', 'xbsIndex_r4/Slice', ...
+          'nbits', ['(', num2str(mult_factor/2), '*n_bits_data)*(n_taps-2)*(2^n_inputs)*n_streams'], ...
+          'mode', 'Upper Bit Location + Width', 'bit1', '0', 'base1', 'MSB of Input', ...
+          'Position', [160 341 190 359]);
+
+  add_line(blk, 'youngest/1', 'bram_din/2');
+
+
+    reuse_block(blk, 'tap_delays', 'casper_library_bus/bus_dual_port_ram', ...
+          'n_bits', mat2str(repmat(n_bits_data, 1, (mult_factor/2)*n_outputs*(n_taps-1))), ...
+          'bin_pts', mat2str(zeros(1, (mult_factor/2)*n_outputs*(n_taps-1))), ...
+          'init_vector', ['repmat(zeros(', mat2str(2^(pfb_size-n_inputs)), ', 1), 1, ', num2str((mult_factor/2)*n_outputs*(n_taps-1)), ')'], ...
+          'max_fanout', '1', 'mem_type', 'Block RAM', 'bram_optimization', bram_optimization, ...
+          'misc', 'off', ...
+          'bram_latency', num2str(bram_latency), 'fan_latency', num2str(fan_latency), ...
+          'addra_register', 'on', 'addra_implementation', 'core', ...
+          'dina_register', 'off', 'dina_implementation', 'behavioral', ...
+          'wea_register', 'off', 'wea_implementation', 'behavioral', ...
+          'ena_register', 'off', 'ena_implementation', 'behavioral', ...
+          'addrb_register', 'on', 'addrb_implementation', 'core', ...
+          'dinb_register', 'on', 'dinb_implementation', 'core', ...
+          'web_register', 'on', 'web_implementation', 'core', ...
+          'enb_register', 'off', 'enb_implementation', 'behavioral', ...
+          'Position', [400 202 465 378]);
+    add_line(blk, 'counter/1', 'tap_delays/1');
+    add_line(blk, 'bram_din/1', 'tap_delays/2');
+    add_line(blk, 'never/1', 'tap_delays/3');
+    add_line(blk, 'daddr/1', 'tap_delays/4', 'autorouting', 'on');
+    add_line(blk, 'bram_din/1', 'tap_delays/5', 'autorouting', 'on');
+    if strcmp(async, 'on'), 
+      add_line(blk, 'den0/1', 'tap_delays/6', 'autorouting', 'on');
+    else,
+      reuse_block(blk, 'always', 'xbsIndex_r4/Constant', ...
+      'const', '1', 'arith_type', 'Boolean', ...
+      'explicit_period', 'on', 'period', '1', ...
+      'Position', [325 356 345 374]);
+
+      add_line(blk, 'always/1', 'tap_delays/6');
+    end
+    reuse_block(blk, 'arnold', 'built-in/Terminator', 'Position', [580 325 600 345]);
+    add_line(blk, 'tap_delays/2', 'arnold/1');
+
+    add_line(blk,'tap_delays/1', 'mult_din/2', 'autorouting', 'on');
+    add_line(blk,'tap_delays/1', 'youngest/1', 'autorouting', 'on');
+
+    reuse_block(blk, 'never1', 'xbsIndex_r4/Constant', ...
+    'const', '0', 'arith_type', 'Boolean', ...
+    'explicit_period', 'on', 'period', '1', ...
+    'Position', [255 266 275 284]);
+
+    reuse_block(blk, 'young', 'xbsIndex_r4/Slice', ...
+          'nbits', ['(', num2str(mult_factor/2), '*n_bits_data)*(n_taps-2)*(2^n_inputs)*n_streams'], ...
+          'mode', 'Upper Bit Location + Width', 'bit1', '0', 'base1', 'MSB of Input', ...
+          'Position', [160 361 190 379]);
+    reuse_block(blk, 'mult_din1', 'xbsIndex_r4/Concat', 'num_inputs', '2', 'Position', [575 508 605 577]);
+    
+    add_line(blk, 'ddin/1', 'mult_din1/1')
+    reuse_block(blk, 'bram_din1', 'xbsIndex_r4/Concat', 'num_inputs', '2', 'Position', [250 368 280 467]);
+
+    add_line(blk, 'ddin/1', 'bram_din1/1', 'autorouting', 'on');
+    add_line(blk, 'young/1', 'bram_din1/2');
+    reuse_block(blk, 'tap_delays1', 'casper_library_bus/bus_dual_port_ram', ...
+          'n_bits', mat2str(repmat(n_bits_data, 1, (mult_factor/2)*n_outputs*(n_taps-1))), ...
+          'bin_pts', mat2str(zeros(1, (mult_factor/2)*n_outputs*(n_taps-1))), ...
+          'init_vector', ['repmat(zeros(', mat2str(2^(pfb_size-n_inputs)), ', 1), 1, ', num2str((mult_factor/2)*n_outputs*(n_taps-1)), ')'], ...
+          'max_fanout', '1', 'mem_type', 'Block RAM', 'bram_optimization', bram_optimization, ...
+          'misc', 'off', ...
+          'bram_latency', num2str(bram_latency), 'fan_latency', num2str(fan_latency), ...
+          'addra_register', 'on', 'addra_implementation', 'core', ...
+          'dina_register', 'off', 'dina_implementation', 'behavioral', ...
+          'wea_register', 'off', 'wea_implementation', 'behavioral', ...
+          'ena_register', 'off', 'ena_implementation', 'behavioral', ...
+          'addrb_register', 'on', 'addrb_implementation', 'core', ...
+          'dinb_register', 'on', 'dinb_implementation', 'core', ...
+          'web_register', 'on', 'web_implementation', 'core', ...
+          'enb_register', 'off', 'enb_implementation', 'behavioral', ...
+          'Position', [400 402 465 578]);
+    add_line(blk, 'counter/1', 'tap_delays1/1');
+    add_line(blk, 'bram_din1/1', 'tap_delays1/2');
+    add_line(blk, 'never/1', 'tap_delays1/3');
+    add_line(blk, 'daddr/1', 'tap_delays1/4', 'autorouting', 'on');
+    add_line(blk, 'bram_din1/1', 'tap_delays1/5', 'autorouting', 'on');
+    if strcmp(async, 'on'), 
+      add_line(blk, 'den0/1', 'tap_delays1/6', 'autorouting', 'on');
+    else,
+      reuse_block(blk, 'always1', 'xbsIndex_r4/Constant', ...
+      'const', '1', 'arith_type', 'Boolean', ...
+      'explicit_period', 'on', 'period', '1', ...
+      'Position', [325 356 345 374]);
+
+      add_line(blk, 'always1/1', 'tap_delays1/6');
+    end
+    reuse_block(blk, 'arnold1', 'built-in/Terminator', 'Position', [580 385 600 395]);
+    add_line(blk, 'tap_delays1/2', 'arnold1/1');
+
+    add_line(blk,'tap_delays1/1', 'mult_din1/2', 'autorouting', 'on');
+    add_line(blk,'tap_delays1/1', 'young/1', 'autorouting', 'on');
+
+  else,
+    reuse_block(blk, 'never', 'xbsIndex_r4/Constant', ...
+    'const', '0', 'arith_type', 'Boolean', ...
+    'explicit_period', 'on', 'period', '1', ...
+    'Position', [255 266 275 284]);
+
+  reuse_block(blk, 'youngest', 'xbsIndex_r4/Slice', ...
+          'nbits', ['(', num2str(mult_factor), '*n_bits_data)*(n_taps-2)*(2^n_inputs)*n_streams'], ...
+          'mode', 'Upper Bit Location + Width', 'bit1', '0', 'base1', 'MSB of Input', ...
+          'Position', [160 341 190 359]);
+
+  add_line(blk, 'youngest/1', 'bram_din/2');
+
+    reuse_block(blk, 'tap_delays', 'casper_library_bus/bus_dual_port_ram', ...
           'n_bits', mat2str(repmat(n_bits_data, 1, mult_factor*n_outputs*(n_taps-1))), ...
           'bin_pts', mat2str(zeros(1, mult_factor*n_outputs*(n_taps-1))), ...
           'init_vector', ['repmat(zeros(', mat2str(2^(pfb_size-n_inputs)), ', 1), 1, ', num2str(mult_factor*n_outputs*(n_taps-1)), ')'], ...
@@ -267,27 +389,27 @@ function pfb_fir_taps_init(blk, varargin)
           'web_register', 'on', 'web_implementation', 'core', ...
           'enb_register', 'off', 'enb_implementation', 'behavioral', ...
           'Position', [400 202 465 378]);
-  add_line(blk, 'counter/1', 'tap_delays/1');
-  add_line(blk, 'bram_din/1', 'tap_delays/2');
-  add_line(blk, 'never/1', 'tap_delays/3');
-  add_line(blk, 'daddr/1', 'tap_delays/4', 'autorouting', 'on');
-  add_line(blk, 'bram_din/1', 'tap_delays/5', 'autorouting', 'on');
-  if strcmp(async, 'on'), 
-    add_line(blk, 'den0/1', 'tap_delays/6', 'autorouting', 'on');
-  else,
-    reuse_block(blk, 'always', 'xbsIndex_r4/Constant', ...
+    add_line(blk, 'counter/1', 'tap_delays/1');
+    add_line(blk, 'bram_din/1', 'tap_delays/2');
+    add_line(blk, 'never/1', 'tap_delays/3');
+    add_line(blk, 'daddr/1', 'tap_delays/4', 'autorouting', 'on');
+    add_line(blk, 'bram_din/1', 'tap_delays/5', 'autorouting', 'on');
+    if strcmp(async, 'on'), 
+      add_line(blk, 'den0/1', 'tap_delays/6', 'autorouting', 'on');
+    else,
+      reuse_block(blk, 'always', 'xbsIndex_r4/Constant', ...
       'const', '1', 'arith_type', 'Boolean', ...
       'explicit_period', 'on', 'period', '1', ...
       'Position', [325 356 345 374]);
 
-    add_line(blk, 'always/1', 'tap_delays/6');
-  end
-  reuse_block(blk, 'arnold', 'built-in/Terminator', 'Position', [580 325 600 345]);
-  add_line(blk, 'tap_delays/2', 'arnold/1');
+      add_line(blk, 'always/1', 'tap_delays/6');
+    end
+    reuse_block(blk, 'arnold', 'built-in/Terminator', 'Position', [580 325 600 345]);
+    add_line(blk, 'tap_delays/2', 'arnold/1');
 
-  add_line(blk,'tap_delays/1', 'mult_din/2', 'autorouting', 'on');
-  add_line(blk,'tap_delays/1', 'youngest/1', 'autorouting', 'on');
-
+    add_line(blk,'tap_delays/1', 'mult_din/2', 'autorouting', 'on');
+    add_line(blk,'tap_delays/1', 'youngest/1', 'autorouting', 'on');
+  end 
   %multiplication of tap coefficients with data
   
   
@@ -387,7 +509,7 @@ function pfb_fir_taps_init(blk, varargin)
         'outputBinaryPt', '0', 'outputArithmeticType', '0', ...
         'Position', [800 455 850 455+(n_taps*20)]);
       add_line(blk, 'bus_mult/1', 'tap_split/1');
-
+   
       reuse_block(blk, 'bus_adder_tree', 'casper_library_bus/bus_adder_tree', ...
         'n_busses', num2str(n_taps), ...
         'n_bits', mat2str(repmat(n_bits_data+n_bits_coeff, 1, mult_factor*n_outputs)), ...
@@ -401,7 +523,7 @@ function pfb_fir_taps_init(blk, varargin)
         'Position', [914 455 964 455+(n_taps*20)]); 
       for n = 0:n_taps-1,
         add_line(blk, ['tap_split/', num2str(n+1)], ['bus_adder_tree/', num2str(n+1)]);
-      end      
+      end
   end
 
   

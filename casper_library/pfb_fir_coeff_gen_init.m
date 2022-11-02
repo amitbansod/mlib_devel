@@ -245,12 +245,27 @@ function pfb_fir_coeff_gen_init(blk, varargin)
 
   reuse_block(blk, 'coeffs', 'built-in/Outport', 'Port', '3', ...
     'Position', [1185 yoff+outputs_required*yinc-7 1215 yoff+outputs_required*yinc+7]);
-
-  % concat a and b busses together
-  reuse_block(blk, 'concat', 'xbsIndex_r4/Concat', ...
-    'num_inputs', num2str(outputs_required*2), ...
-    'Position', [1095 yoff 1120 yoff+(outputs_required*2*yinc)]); 
-  add_line(blk, 'concat/1', 'coeffs/1');
+  
+  coeff_bits = outputs_required*n_bits_coeff*2;
+  if coeff_bits > 4096,
+     reuse_block(blk, 'coeffs1', 'built-in/Outport', 'Port', '5', ...
+    'Position', [1185 yoff+outputs_required*2*yinc-7 1215 yoff+outputs_required*2*yinc+7]);
+    % concat a and b busses together
+    reuse_block(blk, 'concat', 'xbsIndex_r4/Concat', ...
+	    'num_inputs', num2str(outputs_required), ...
+	    'Position', [1095 yoff 1120 yoff+(outputs_required*2*yinc)]); 
+    reuse_block(blk, 'concat1', 'xbsIndex_r4/Concat', ...
+	    'num_inputs', num2str(outputs_required), ...
+	    'Position', [1095 yoff+outputs_required*2 1120 yoff+(outputs_required*3*yinc)]); 
+    add_line(blk, 'concat/1', 'coeffs/1'); 
+    add_line(blk, 'concat1/1', 'coeffs1/1');
+  else,
+    % concat a and b busses together
+    reuse_block(blk, 'concat', 'xbsIndex_r4/Concat', ...
+	    'num_inputs', num2str(outputs_required*2), ...
+	    'Position', [1095 yoff 1120 yoff+(outputs_required*2*yinc)]); 
+    add_line(blk, 'concat/1', 'coeffs/1');
+  end
 
   % delays for each output
   for d_index = 0:outputs_required*2-1,
@@ -304,8 +319,11 @@ function pfb_fir_coeff_gen_init(blk, varargin)
         add_line(blk, [src_blk, '/', num2str(src_port)], [d_name, '/1']);
       end
     end
-    add_line(blk, [d_name,'/1'], ['concat/',num2str(d_index+1)]);    
-
+    if coeff_bits > 4096 && (d_index > outputs_required-1),
+        add_line(blk, [d_name,'/1'], ['concat1/',num2str(d_index+1-outputs_required)]);  
+    else,
+        add_line(blk, [d_name,'/1'], ['concat/',num2str(d_index+1)]);    
+    end
   end %for 
   
   % asynchronous pipeline

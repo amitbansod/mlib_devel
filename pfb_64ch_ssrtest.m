@@ -95,6 +95,7 @@ outimagarr = simoutimag;
 overflow   = fft_out_scale.data;
 sync       = fft_out_sync.data;
 datavalid  = fft_out_valid.data;
+datavalid1  = fft_out_valid1.data;
 inputvalid = in_valid1.data;
 inputdata  = siminreal;
 pfbvalid = pfb_valid.data;
@@ -170,8 +171,10 @@ xlabel('Frequency (MHz)')
 % 64 x 32 SSR FFT Latency: 87 clockslatency = find(datavalid~=0, 1, 'first');
 latency = find(sync~=0, 1, 'first');
 fprintf('%d x %d SSR FFT Sync Latency: %d clocks \n', NFFT, SSR, latency);
+latency = find(datavalid1~=0, 1, 'first');
+fprintf('%d x %d SSR Pure FFT Latency: %d clocks \n', NFFT, SSR, latency);
 latency = find(datavalid~=0, 1, 'first');
-fprintf('%d x %d SSR FFT Latency: %d clocks \n', NFFT, SSR, latency);
+fprintf('%d x %d SSR PFB + FFT Latency: %d clocks \n', NFFT, SSR, latency);
 end_valid_real = (N/SSR)+latency-1;
 % extract valid data and make it a line
 % valid_complex = outrealarr(latency:end_valid_real,:)+outimagarr(latency:end_valid_real,:)*1j; 
